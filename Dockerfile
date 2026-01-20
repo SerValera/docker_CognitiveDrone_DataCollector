@@ -5,6 +5,12 @@ SHELL [ "/bin/bash", "-o", "pipefail", "-c" ]
 ARG UNAME=sim
 ARG USE_NVIDIA=1
 
+# Change out the expired ROS key. See more:
+# https://discourse.openrobotics.org/t/ros-signing-key-migration-guide/43937#p-93537-how-do-i-migrate-after-june-1st-4
+RUN apt-key del "C1CF 6E31 E6BA DE88 68B1  72B4 F42E D6FB AB17 C654" \
+  && curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
+    -o /etc/apt/trusted.gpg.d/ros-archive-keyring.gpg
+
 # Dependencies
 RUN apt-get update \
   && apt-get install -y -qq --no-install-recommends \
@@ -21,7 +27,7 @@ RUN apt-get update \
     git \
     libpulse-mainloop-glib0 \
     gstreamer1.0-plugins-bad \
-    gstreamer1.0-libav \ 
+    gstreamer1.0-libav \
     gstreamer1.0-gl \
     iputils-ping \
     nano \
@@ -38,7 +44,7 @@ RUN apt-get update \
     python3-lxml \
     python3-pygame \
   && rm -rf /var/lib/apt/lists/*
-  
+
 # Python deps
 RUN sudo pip install PyYAML MAVProxy
 
@@ -54,7 +60,7 @@ RUN echo "source /opt/ros/noetic/setup.bash --extend" >> ~/.bashrc && \
     echo "source /home/sim/ardupilot_docker/catkin_ws/devel/setup.bash --extend" >> ~/.bashrc && \
     echo "source /home/sim/ardupilot/Tools/completion/completion.bash --extend" >> ~/.bashrc && \
     echo "source /usr/share/gazebo-11/setup.bash --extend" >> ~/.bashrc
-    
+
 # Nvidia GPU vars
 ENV NVIDIA_VISIBLE_DEVICES=all
 ENV NVIDIA_DRIVER_CAPABILITIES=graphics,utility,compute
