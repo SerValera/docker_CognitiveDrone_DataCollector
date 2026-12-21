@@ -1,0 +1,4 @@
+.git
+catkin_ws/build
+catkin_ws/devel
+eval_after_reasoning

@@ -1,0 +1,53 @@
+#### Headless data-collection demo for CognitiveDrone (IROS 2026), CPU only.
+####
+#### Standalone image. The repository's own Dockerfile does not build any more (2026-12): the ROS
+#### apt key in px4io/px4-dev-ros-noetic expired (EXPKEYSIG F42ED6FBAB17C654), the stale package
+#### index then 404s on ros-noetic-gazebo-ros-control and friends, and apt-get exits with 100.
+#### This file starts from the same base image (pinned by digest: Ubuntu 20.04, ROS 1 Noetic,
+#### Gazebo 11.14, gazebo_ros, cv_bridge, MAVROS, Xvfb), refreshes the ROS key, and leaves out what
+#### the collector does not use (ArduPilot source/SITL, MAVProxy, RViz): the data-collection and
+#### benchmark scripts move the camera drone with /gazebo/set_model_state.
+#### The checkout is copied to /home/sim/ardupilot_docker (the path hard-coded in the upstream
+#### launch files and scripts) and drone_sim is rebuilt with catkin_make. The base image's
+#### entrypoint starts Xvfb on :99, so the Gazebo camera renders on the CPU (Mesa llvmpipe).
+####
+#### Build (from the repository root; BuildKit picks up docker/Dockerfile.demo.dockerignore):
+####   docker build -t cognitivedrone:demo -f docker/Dockerfile.demo .
+####
+#### Run (gzserver + upstream recorder and benchmark loop on 2 tasks each of Celebrities,
+#### Patterns, Animals, Logos, Letters, Digits; checks the 12 recorded episodes against the
+#### authors' bundled validation recordings; prints "[demo] RESULT: PASS|FAIL"):
+####   docker run --rm cognitivedrone:demo
+#### Options: -e DEMO_TASKS="Reasoning/Digits:5,Human Recognition/Celebrities:3"  -e DEMO_BENCH=0
+####          -e DEMO_TIMEOUT=1800  -e DEMO_OUT=/out -v "$PWD/out:/out"  (keep the recorded data)
+#### Check the authors' bundled validation recordings with the same checker:
+####   docker run --rm cognitivedrone:demo \
+####     python3 /home/sim/ardupilot_docker/docker/demo/check_dataset.py /home/sim/ardupilot_docker/Validation
+FROM px4io/px4-dev-ros-noetic@sha256:2ad51178a4aa82b1b183d81865ea25e63757a9573ab07fb3c58ab9bfffb5d770
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# Refresh the expired ROS signing key; drop the ros-shadow-fixed source (stale, 404s).
+RUN rm -f /etc/apt/sources.list.d/ros-latest.list /etc/apt/sources.list.d/ros-shadow.list \
+  && curl -fsSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
+       -o /usr/share/keyrings/ros-archive-keyring.gpg \
+  && echo "deb [signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] http://packages.ros.org/ros/ubuntu focal main" \
+       > /etc/apt/sources.list.d/ros1-latest.list \
+  && apt-get update \
+  && apt-get install -y -qq --no-install-recommends python3-pil python-is-python3 \
+  && rm -rf /var/lib/apt/lists/*
+
+# Same user as the upstream Dockerfile (paths in the scripts point to /home/sim).
+RUN adduser --disabled-password --gecos '' sim
+
+COPY --chown=sim:sim . /home/sim/ardupilot_docker
+RUN chmod +x /home/sim/ardupilot_docker/docker/demo/*.bash /home/sim/ardupilot_docker/docker/demo/*.py
+
+USER sim
+WORKDIR /home/sim/ardupilot_docker/catkin_ws
+RUN source /opt/ros/noetic/setup.bash \
+  && rm -rf build devel \
+  && catkin_make -j3
+
+WORKDIR /home/sim/ardupilot_docker
+ENV ROSCONSOLE_STDOUT_LINE_BUFFERED=1 PYTHONUNBUFFERED=1
+CMD ["/home/sim/ardupilot_docker/docker/demo/run_demo.bash"]
